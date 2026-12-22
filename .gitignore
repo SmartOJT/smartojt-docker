@@ -1,0 +1,20 @@
+# Local environment overrides
+.env
+.env.local
+
+# Cloned SmartOJT repositories (managed by up.ps1 / up.sh, never committed here)
+/smartojt-be/
+/smartojt-fe/
+/smartojt-iot/
+/smartojt-docs/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vs/
+.vscode/
+.idea/
+.agent/
+.agents/
+*.log
