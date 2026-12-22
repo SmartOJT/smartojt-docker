@@ -32,6 +32,7 @@ IOT_BRANCH="${IOT_BRANCH:-main}"
 DOCS_BRANCH="${DOCS_BRANCH:-main}"
 GW_PORT="${GATEWAY_PORT:-8080}"
 DB_PORT="${MYSQL_HOST_PORT:-3307}"
+DB_NAME="${MYSQL_DATABASE:-smartojt}"
 MQTT_PORT="${MQTT_TCP_PORT:-1883}"
 MQTT_WS="${MQTT_WS_PORT:-9001}"
 
@@ -45,25 +46,30 @@ sync_repo() {
     git clone -b "${branch}" "${url}" "${name}"
   else
     if [ -n "$(git -C "${name}" status --porcelain)" ]; then
-      echo "[KEEP LOCAL] ${name} has uncommitted changes -> skipping git pull."
+      echo "[KEEP LOCAL] ${name} has uncommitted changes -> building with your local edits."
     else
-      echo "[PULL] ${name} (branch: ${branch}) ..."
-      git -C "${name}" fetch origin "${branch}"
-      git -C "${name}" checkout "${branch}"
-      git -C "${name}" pull --ff-only origin "${branch}"
+      local cur_branch
+      cur_branch="$(git -C "${name}" rev-parse --abbrev-ref HEAD)"
+      if [ "${cur_branch}" = "${branch}" ]; then
+        echo "[PULL] ${name} (branch: ${branch}) ..."
+        git -C "${name}" fetch origin "${branch}"
+        git -C "${name}" pull --ff-only origin "${branch}"
+      else
+        echo "[KEEP BRANCH] ${name} is checked out on '${cur_branch}' (env default: '${branch}') -> keeping '${cur_branch}'."
+      fi
     fi
   fi
 }
 
 if [ "$SKIP_GIT" = false ]; then
-  echo "=== [1/2] Syncing 4 SmartOJT Repositories ==="
+  echo "=== [1/3] Syncing 4 SmartOJT Repositories ==="
   sync_repo "smartojt-docs" "$DOCS_BRANCH"
   sync_repo "smartojt-be"   "$BE_BRANCH"
   sync_repo "smartojt-fe"   "$FE_BRANCH"
   sync_repo "smartojt-iot"  "$IOT_BRANCH"
 fi
 
-echo "=== [2/2] Starting Docker Compose Stack ==="
+echo "=== [2/3] Composing SmartOJT Docker Services ==="
 BUILD_ARGS=()
 [ "$NO_BUILD" = false ] && BUILD_ARGS+=(--build)
 
@@ -74,23 +80,33 @@ else
   if [ -f "smartojt-fe/package.json" ]; then
     SERVICES+=(smartojt-fe)
   else
-    echo "[WARN] smartojt-fe/package.json not found on branch '${FE_BRANCH}' -> skipping smartojt-fe."
+    echo "[WARN] smartojt-fe/package.json not found -> skipping smartojt-fe."
   fi
 
   if find smartojt-be -maxdepth 3 -name "*.csproj" | grep -q .; then
     SERVICES+=(smartojt-be)
   else
-    echo "[WARN] smartojt-be has no .csproj on branch '${BE_BRANCH}' yet -> skipping smartojt-be."
+    echo "[WARN] smartojt-be has no .csproj on current branch -> skipping smartojt-be."
   fi
 
   docker compose up -d "${BUILD_ARGS[@]}" "${SERVICES[@]}"
 fi
 
 BASE_URL="http://localhost:${GW_PORT}"
+echo "=== [3/3] Verifying Gateway Readiness (${BASE_URL}/health) ==="
+for _ in $(seq 1 15); do
+  if curl -fsS "${BASE_URL}/health" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+
+WORKSPACE_PATH="$(pwd)"
 cat <<EOF
 
 ========================================================================
-  SmartOJT Stack Ready! Unified Gateway: ${BASE_URL}
+  SmartOJT Stack Ready!  Gateway: ${BASE_URL}
+  Workspace Directory :  ${WORKSPACE_PATH}
 ========================================================================
   /          -> Frontend Web App (React + Vite)   ${BASE_URL}/
   /api       -> Backend REST API (.NET 10)        ${BASE_URL}/api
@@ -99,8 +115,8 @@ cat <<EOF
   /db        -> Adminer MySQL 8.0 Web Console     ${BASE_URL}/db
   /health    -> Nginx Gateway Health Check        ${BASE_URL}/health
 ------------------------------------------------------------------------
-  MySQL 8.0 (UTC) : localhost:${DB_PORT}  (DB: ${MYSQL_DATABASE:-smartojt} | User: root)
+  MySQL 8.0 (UTC) : localhost:${DB_PORT}  (DB: ${DB_NAME} | User: root)
   MQTT Broker     : mqtt://localhost:${MQTT_PORT}  (WebSocket: ws://localhost:${MQTT_WS})
-  Workspace Repos : ./smartojt-fe | ./smartojt-be | ./smartojt-iot | ./smartojt-docs
+  Synced Projects : ./smartojt-fe | ./smartojt-be | ./smartojt-iot | ./smartojt-docs
 ========================================================================
 EOF
