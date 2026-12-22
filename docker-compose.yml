@@ -71,6 +71,8 @@ services:
       Jwt__Issuer: ${JWT_ISSUER:-SmartOJT.API}
       Jwt__Audience: ${JWT_AUDIENCE:-SmartOJT.Client}
       Jwt__Key: ${JWT_KEY:-SmartOJT_SuperSecret_Development_SigningKey_2026_Min32Bytes!}
+      Jwt__ExpireMinutes: ${JWT_EXPIRE_MINUTES:-1440}
+      Google__ClientId: ${GOOGLE_CLIENT_ID:-YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com}
       Mqtt__Host: mosquitto
       Mqtt__Port: "1883"
     depends_on:
